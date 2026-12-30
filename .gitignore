@@ -53,3 +53,7 @@ desktop.ini
 # Logs & temp
 *.log
 _*.txt
+
+# Internal design / user manual (kept locally, not published)
+/项目开发书.md
+/使用说明书.md
