@@ -1,5 +1,6 @@
 # 声纹巡检 · 工厂设备声纹检测
 
+[![CI](https://github.com/jzfjs2008-ship-it/acoustic-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/jzfjs2008-ship-it/acoustic-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](requirements.txt)
 [![Flutter 3.35](https://img.shields.io/badge/Flutter-3.35-02569B.svg)](app)
