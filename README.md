@@ -13,7 +13,7 @@
 | 形态 | 说明 | 获取方式 |
 |---|---|---|
 | **Android App** | Flutter 离线实现，手机直接录音与判定 | [下载 APK](https://github.com/jzfjs2008-ship-it/acoustic-guard/releases/latest/download/app-release.apk) |
-| **Windows 桌面版** | 单文件 exe，内嵌 WebView2 窗口 | [下载 EXE](https://github.com/jzfjs2008-ship-it/acoustic-guard/releases/latest/download/声纹巡检.exe) |
+| **Windows 桌面版** | 单文件 exe，内嵌 WebView2 窗口 | [下载 EXE](https://github.com/jzfjs2008-ship-it/acoustic-guard/releases/latest/download/AcousticGuard-Windows.exe) |
 | **Python 源码 / Web** | 核心引擎 + 可选 FastAPI 可视化界面 | 见下方「快速开始」 |
 
 ---
