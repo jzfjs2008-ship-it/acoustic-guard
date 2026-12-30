@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>声纹巡检 · 设备库与特征库迁移</title>
+<meta name="theme-color" content="#080c16">
+<style>
+  :root{--bg:#0a0e1a;--panel:#121a2e;--line:#1f2b45;--accent:#4f8cff;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--text:#e6edf7;--muted:#8b9bb4}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;min-height:100vh;padding:20px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:10px}
+  h1{font-size:22px;font-weight:650}.dot{color:var(--accent)}
+  nav{display:flex;gap:8px;flex-wrap:wrap}
+  nav a{padding:8px 14px;border-radius:8px;background:#18223a;color:var(--text);text-decoration:none;font-size:13px;border:1px solid var(--line)}
+  nav a.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  .card h2{font-size:16px;font-weight:600;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+  .badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#1d2b49;color:var(--accent);font-weight:500}
+  .badge.feature{color:var(--green)}
+  .card .desc{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px}
+  label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
+  select,textarea{width:100%;background:#0d1424;border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font-size:13px}
+  textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;transition:.15s;background:#0d1424}
+  .drop:hover,.drop.over{border-color:var(--accent);background:#111d33}
+  .drop .icon{font-size:30px;margin-bottom:6px}
+  .drop .t{font-size:13px;color:var(--muted)}
+  .drop .t b{color:var(--accent)}
+  input[type=file]{display:none}
+  .file-info{font-size:12px;color:var(--green);margin-top:8px;min-height:16px;word-break:break-all}
+  .msg{font-size:12px;margin-top:10px;min-height:18px;line-height:1.6}
+  .msg.ok{color:var(--green)}.msg.err{color:var(--red)}
+  .result{background:#0d1424;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;font-size:12px;display:none}
+  .result.show{display:block}
+  .result .row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);gap:12px}
+  .result .row:last-child{border:none}
+  .result .row .k{color:var(--muted)}
+  .result .row .v{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;word-break:break-all}
+  .steps,.status-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  .steps h2,.status-card h2{font-size:16px;margin-bottom:14px}
+  .step{display:flex;gap:12px;margin-bottom:14px}
+  .step .n{background:var(--accent);color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+  .step .c{font-size:13px;line-height:1.6}.step .c b{display:block;margin-bottom:2px}.step .c span{color:var(--muted);font-size:12px}
+  .status{background:#0d1424;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:12px;line-height:1.8}
+  .status.healthy{border-color:#1f6b47}.status.broken{border-color:#7a2b3a}
+  .status .ok{color:var(--green)}.status .err{color:var(--red)}
+  .status .k{color:var(--muted)}
+</style>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="wrap" id="main">
+  <header>
+    <h1><span class="dot">◉</span> 声纹巡检 · 数据迁移</h1>
+    <nav>
+      <a href="/enroll">声纹录入</a>
+      <a href="/spectrum">实时识别</a>
+      <a href="/migration" class="active">数据迁移</a>
+    </nav>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>⬇ 导出设备库 <span class="badge">设备台账</span></h2>
+      <button id="btnExportDevices">导出设备库</button>
+      <div class="msg" aria-live="polite" id="deviceExportMsg"></div>
+      <div class="result" aria-live="polite" id="deviceExportResult"></div>
+    </div>
+
+    <div class="card">
+      <h2>⬆ 导入设备库 <span class="badge">设备台账</span></h2>
+      <div class="drop" id="deviceDrop">
+        <div class="icon">📁</div>
+        <div class="t">拖拽设备库文件，或 <b>点击选择</b> .json</div>
+      </div>
+      <input type="file" id="deviceFile" accept=".json,application/json">
+      <div class="file-info" id="deviceFileInfo"></div>
+      <label>冲突策略</label>
+      <select id="deviceConflict">
+        <option value="merge">合并（保留已有信息，仅补空字段）</option>
+        <option value="overwrite">覆盖（同名设备用导入信息覆盖）</option>
+        <option value="skip">跳过（已有设备保持不变）</option>
+      </select>
+      <label>设备 ID 映射（可选，JSON）</label>
+      <textarea id="deviceMap" placeholder='{"OLD_DEVICE_1":"NEW_DEVICE_1"}'></textarea>
+      <button id="btnImportDevices" disabled>校验并导入设备库</button>
+      <div class="msg" aria-live="polite" id="deviceImportMsg"></div>
+      <div class="result" aria-live="polite" id="deviceImportResult"></div>
+    </div>
+
+    <div class="card">
+      <h2>⬇ 导出特征库 <span class="badge feature">声纹数据</span></h2>
+      <button id="btnExportFeatures">导出特征库</button>
+      <div class="msg" aria-live="polite" id="featureExportMsg"></div>
+      <div class="result" aria-live="polite" id="featureExportResult"></div>
+    </div>
+
+    <div class="card">
+      <h2>⬆ 导入特征库 <span class="badge feature">声纹数据</span></h2>
+      <div class="drop" id="featureDrop">
+        <div class="icon">📁</div>
+        <div class="t">拖拽特征库文件，或 <b>点击选择</b> .json</div>
+      </div>
+      <input type="file" id="featureFile" accept=".json,application/json">
+      <div class="file-info" id="featureFileInfo"></div>
+      <label>冲突策略</label>
+      <select id="featureConflict">
+        <option value="merge">合并（保留双方，事件去重）</option>
+        <option value="overwrite">覆盖（同名基线/分类器覆盖）</option>
+        <option value="skip">跳过（已有基线/分类器保留）</option>
+      </select>
+      <label>设备关联策略</label>
+      <select id="linkPolicy">
+        <option value="auto_create">自动补建缺失设备（兼容性最好）</option>
+        <option value="strict">严格校验：设备库必须已有对应设备</option>
+        <option value="map">映射模式：必须填写设备 ID 映射</option>
+        <option value="ignore">忽略孤儿：跳过无对应设备的特征</option>
+      </select>
+      <label>设备 ID 映射（可选，JSON）</label>
+      <textarea id="featureMap" placeholder='{"OLD_DEVICE_1":"NEW_DEVICE_1"}'></textarea>
+      <button id="btnImportFeatures" disabled>校验并导入特征库</button>
+      <div class="msg" aria-live="polite" id="featureImportMsg"></div>
+      <div class="result" aria-live="polite" id="featureImportResult"></div>
+    </div>
+  </div>
+
+  <div class="status-card">
+    <h2>设备库 / 特征库关联状态</h2>
+    <div class="status" id="linkStatus">正在检查关联状态…</div>
+    <button class="ghost" id="btnRefreshStatus">刷新状态</button>
+    <button id="btnRepairCreate">补建缺失设备</button>
+    <button class="danger" id="btnRepairRemove">删除孤儿特征</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  let deviceFile = null, featureFile = null;
+
+  function msg(id, text, ok){ const el=$(id); el.textContent=text; el.className='msg '+(ok?'ok':'err'); }
+  function showResult(id, rows){
+    const el=$(id);
+    el.innerHTML = rows.map(r=>`<div class="row"><span class="k">${esc(r[0])}</span><span class="v">${esc(r[1])}</span></div>`).join('');
+    el.classList.add('show');
+  }
+  function qs(params){
+    return new URLSearchParams(Object.entries(params).filter(([k,v])=>v!=='' && v!==null && v!==undefined)).toString();
+  }
+  function jsonMap(value, msgId){
+    if(!value.trim()) return '';
+    try{
+      const obj = JSON.parse(value);
+      if(!obj || typeof obj!=='object' || Array.isArray(obj)) throw new Error('必须是 JSON 对象');
+      return JSON.stringify(obj);
+    }catch(e){ throw new Error('设备 ID 映射格式错误：'+e.message); }
+  }
+
+  function bindDrop(dropId, inputId, infoId, buttonId, onPick){
+    const drop=$(dropId), input=$(inputId);
+    drop.setAttribute('tabindex','0');
+    drop.setAttribute('role','button');
+    drop.addEventListener('keydown', e=>{
+      if(e.key==='Enter' || e.key===' '){ e.preventDefault(); input.click(); }
+    });
+    drop.addEventListener('click', ()=>input.click());
+    input.addEventListener('change', e=>onPick(e.target.files[0]));
+    drop.addEventListener('dragover', e=>{ e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', ()=>drop.classList.remove('over'));
+    drop.addEventListener('drop', e=>{
+      e.preventDefault(); drop.classList.remove('over'); onPick(e.dataTransfer.files[0]);
+    });
+  }
+
+  async function download(url, filename, msgId, resultId){
+    msg(msgId,''); $(resultId).classList.remove('show');
+    try{
+      const r = await fetch(url);
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      const objUrl = URL.createObjectURL(blob);
+      a.href = objUrl; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(objUrl), 1000);
+      const checksum = r.headers.get('X-Checksum')||'';
+      msg(msgId,'导出成功，文件已开始下载',true);
+      showResult(resultId,[
+        ['文件',filename],
+        ['文件大小',(blob.size/1024).toFixed(1)+' KB'],
+        ['条目数',r.headers.get('X-Item-Count')||'0'],
+        ['校验和',checksum.substring(0,32)+'…']
+      ]);
+    }catch(e){ msg(msgId,'导出失败：'+e.message,false); }
+  }
+
+  async function upload(url, file, msgId, resultId, button, render){
+    if(!file) return;
+    const old = button.textContent;
+    button.disabled=true; button.textContent='校验并导入中…'; msg(msgId,'');
+    try{
+      const fd = new FormData(); fd.append('file', file);
+      const r = await fetch(url,{method:'POST',body:fd});
+      const d = await r.json();
+      if(!r.ok) throw new Error(d.detail||'HTTP '+r.status);
+      msg(msgId,'导入成功',true);
+      showResult(resultId,render(d));
+      await loadStatus();
+    }catch(e){ msg(msgId,'导入失败：'+e.message,false); }
+    finally{ button.disabled=false; button.textContent=old; }
+  }
+
+  function pickDevice(file){
+    if(!file) return; deviceFile=file;
+    $('deviceFileInfo').textContent='已选择：'+file.name+' ('+(file.size/1024).toFixed(1)+' KB)';
+    $('btnImportDevices').disabled=false; $('deviceImportResult').classList.remove('show'); msg('deviceImportMsg','');
+  }
+  function pickFeature(file){
+    if(!file) return; featureFile=file;
+    $('featureFileInfo').textContent='已选择：'+file.name+' ('+(file.size/1024).toFixed(1)+' KB)';
+    $('btnImportFeatures').disabled=false; $('featureImportResult').classList.remove('show'); msg('featureImportMsg','');
+  }
+  bindDrop('deviceDrop','deviceFile','deviceFileInfo','btnImportDevices',pickDevice);
+  bindDrop('featureDrop','featureFile','featureFileInfo','btnImportFeatures',pickFeature);
+
+  $('btnExportDevices').addEventListener('click',()=>download('/api/device-library/export','acoustic_device_library.json','deviceExportMsg','deviceExportResult'));
+  $('btnExportFeatures').addEventListener('click',()=>download('/api/feature-library/export','acoustic_feature_library.json','featureExportMsg','featureExportResult'));
+
+  $('btnImportDevices').addEventListener('click',()=>{
+    let map;
+    try{ map=jsonMap($('deviceMap').value,'deviceImportMsg'); }
+    catch(e){ msg('deviceImportMsg',e.message,false); return; }
+    const url='/api/device-library/import?'+qs({conflict:$('deviceConflict').value,device_map:map});
+    upload(url,deviceFile,'deviceImportMsg','deviceImportResult',$('btnImportDevices'),d=>[
+      ['设备',d.devices],['节点',d.nodes],['ID 映射',Object.keys(d.device_map||{}).length]
+    ]);
+  });
+
+  $('btnImportFeatures').addEventListener('click',()=>{
+    let map;
+    try{ map=jsonMap($('featureMap').value,'featureImportMsg'); }
+    catch(e){ msg('featureImportMsg',e.message,false); return; }
+    const url='/api/feature-library/import?'+qs({
+      conflict:$('featureConflict').value,link_policy:$('linkPolicy').value,device_map:map
+    });
+    upload(url,featureFile,'featureImportMsg','featureImportResult',$('btnImportFeatures'),d=>[
+      ['自动补建设备',d.devices],['基线',d.baselines],['事件',d.events],
+      ['节点',d.nodes||0],['分类器',d.classifier?'已恢复':'未恢复'],
+      ['关联策略',(d.links&&d.links.policy)||'auto_create'],
+      ['ID 映射',Object.keys((d.links&&d.links.mapped)||{}).length],
+      ['跳过孤儿',((d.links&&d.links.skipped_devices)||[]).length]
+    ]);
+  });
+
+  async function loadStatus(){
+    const el=$('linkStatus');
+    try{
+      const r=await fetch('/api/migration/link-status');
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const d=await r.json();
+      el.className='status '+(d.healthy?'healthy':'broken');
+      const listText = arr => esc((arr||[]).join(', ')) || '无';
+      if(d.healthy){
+        el.innerHTML=`<div class="ok">✓ 关联完整：${d.devices} 台设备，${d.baselines} 条基线，${d.events} 条事件关联正常</div>`;
+      }else{
+        el.innerHTML=`<div class="err">✗ 检测到断链，共 ${d.missing_device_ids.length} 个缺失设备</div>`+
+          `<div><span class="k">缺失设备：</span>${listText(d.missing_device_ids)}</div>`+
+          `<div><span class="k">孤儿基线：</span>${listText(d.orphan_baselines)}</div>`+
+          `<div><span class="k">孤儿事件：</span>${listText(d.orphan_events)}</div>`+
+          `<div><span class="k">孤儿节点：</span>${listText(d.orphan_nodes)}</div>`;
+      }
+    }catch(e){ el.className='status broken'; el.textContent='关联状态检查失败：'+e.message; }
+  }
+
+  async function repair(mode){
+    try{
+      const r=await fetch('/api/migration/repair?mode='+mode,{method:'POST'});
+      const d=await r.json();
+      if(!r.ok) throw new Error(d.detail||'HTTP '+r.status);
+      await loadStatus();
+    }catch(e){ $('linkStatus').className='status broken'; $('linkStatus').textContent='修复失败：'+e.message; }
+  }
+  $('btnRefreshStatus').addEventListener('click',loadStatus);
+  $('btnRepairCreate').addEventListener('click',()=>repair('create_devices'));
+  $('btnRepairRemove').addEventListener('click',()=>repair('remove_orphans'));
+
+  loadStatus();
+})();
+</script>
+</body>
+</html>

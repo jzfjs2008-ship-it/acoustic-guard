@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>声纹巡检 · 声纹录入</title>
+<meta name="theme-color" content="#080c16">
+<style>
+  :root {
+    --bg:#0a0e1a; --panel:#121a2e; --line:#1f2b45; --accent:#4f8cff;
+    --green:#22c55e; --red:#ef4444; --amber:#f59e0b; --text:#e6edf7; --muted:#8b9bb4;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  [hidden]{display:none !important}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;min-height:100vh;padding:20px}
+  .wrap{max-width:1200px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+  h1{font-size:22px;font-weight:650}
+  h1 .dot{color:var(--accent)}
+  nav{display:flex;gap:8px;flex-wrap:wrap}
+  nav a{padding:8px 14px;border-radius:8px;background:#18223a;color:var(--text);text-decoration:none;font-size:13px;border:1px solid var(--line)}
+  nav a.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:16px}
+  @media(max-width:960px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  .card h2{font-size:15px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .card h2 .num,.num{background:var(--accent);color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+  input,select{width:100%;background:#0d1424;border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font-size:13px}
+  input:focus,select:focus{border-color:var(--accent)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  tr:hover td{background:#0f172b}
+  .badge{display:inline-block;padding:3px 9px;border-radius:12px;font-size:11px;color:#fff;background:#4a5a75}
+  .badge.ok{background:var(--green)} .badge.warn{background:var(--amber)}
+  .badge.err{background:var(--red)} .badge.mute{background:#4a5a75}
+  .badge.forklift{background:#f59e0b}.badge.rain{background:#38bdf8}.badge.voice{background:#a78bfa}
+  .badge.horn{background:#ef4444}.badge.crane{background:#14b8a6}
+  .dot-s{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+  .msg{font-size:12px;margin-top:10px;min-height:16px}
+  .msg.ok{color:var(--green)} .msg.err{color:var(--red)}
+  .empty{text-align:center;color:var(--muted);padding:30px;font-size:13px}
+  .row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+  .row>div{flex:1;min-width:120px}
+  .rec-indicator{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  .summary{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  .summary .box{background:#0d1424;border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:110px}
+  .summary .box .n{font-size:22px;font-weight:700}
+  .summary .box .l{font-size:11px;color:var(--muted)}
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .toolbar select{width:auto;min-width:150px}
+  .result{background:#0d1424;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;font-size:12px;display:none;line-height:1.8}
+  .result.show{display:block}.result .hit{color:var(--green);font-weight:600}.result .miss{color:var(--amber)}
+  audio{height:30px;max-width:150px;vertical-align:middle}
+</style>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="wrap" id="main">
+  <header>
+    <h1><span class="dot">◉</span> 声纹巡检 · 声纹录入</h1>
+    <nav>
+      <a href="/enroll" class="active">声纹录入</a>
+      <a href="/spectrum">实时识别</a>
+      <a href="/migration">数据迁移</a>
+    </nav>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button type="button" id="tab-devices" class="active" role="tab" aria-selected="true" aria-controls="pane-devices" data-tab="devices">设备声纹</button>
+    <button type="button" id="tab-noise" role="tab" aria-selected="false" aria-controls="pane-noise" data-tab="noise">环境噪音</button>
+  </div>
+
+  <!-- 分区一：设备声纹 -->
+  <section id="pane-devices" role="tabpanel" aria-labelledby="tab-devices">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2><span class="num">1</span>设备名称录入</h2>
+          <label>设备 ID（唯一标识）</label>
+          <input id="fId" placeholder="如 PUMP-001">
+          <label>设备名称</label>
+          <input id="fName" placeholder="如 1号冷却泵">
+          <label>设备类型</label>
+          <select id="fType">
+            <option value="pump">水泵</option><option value="fan">风机</option>
+            <option value="motor">电机</option><option value="compressor">压缩机</option>
+            <option value="cnc">机床</option><option value="other">其他</option>
+          </select>
+          <label>位置</label>
+          <input id="fLocation" placeholder="如 车间A / 产线2">
+          <button type="button" id="btnAdd">＋ 添加设备</button>
+          <div class="msg" aria-live="polite" id="addMsg"></div>
+        </div>
+
+        <div class="card">
+          <h2><span class="num">2</span>设备声纹录入</h2>
+          <label>选择设备</label>
+          <select id="enrollDevice"><option value="">-- 先添加设备 --</option></select>
+          <label>录入时设备状态</label>
+          <select id="enrollState">
+            <option value="loaded">负载（正常运行）</option>
+            <option value="idle">空载</option>
+          </select>
+          <div class="row" style="margin-top:12px">
+            <button type="button" id="btnRecord" class="rec">🎤 录音录入</button>
+            <button type="button" id="btnDemo" class="ghost">演示录入</button>
+          </div>
+          <div class="msg" aria-live="polite" id="enrollMsg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="num">3</span>设备运行状况清单</h2>
+        <div class="summary" id="summary"></div>
+        <button type="button" id="btnRefresh" class="ghost sm">↻ 刷新</button>
+        <table>
+          <thead><tr><th>设备</th><th>位置</th><th>声纹</th><th>当前状态</th><th>置信度</th><th>事件</th><th>最近更新</th><th></th></tr></thead>
+          <tbody id="statusBody"><tr><td colspan="8" class="empty">暂无设备，请先在左侧添加</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 分区二：环境噪音 -->
+  <section id="pane-noise" role="tabpanel" aria-labelledby="tab-noise" hidden>
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2><span class="num">1</span>录入环境噪音</h2>
+          <label>噪音类别</label>
+          <select id="noiseLabel"></select>
+          <label>样本名称（可选）</label>
+          <input id="noiseName" placeholder="如 3号叉车怠速 / 雨棚下雨">
+          <label>采集位置（可选）</label>
+          <input id="noiseLocation" placeholder="如 车间A门口">
+          <label>录音时长</label>
+          <select id="noiseDuration">
+            <option value="3">3 秒</option><option value="5" selected>5 秒</option>
+            <option value="8">8 秒</option><option value="10">10 秒</option>
+          </select>
+          <div style="margin-top:12px">
+            <button type="button" id="noiseBtnRecord" class="rec">🎤 录入噪音样本</button>
+            <button type="button" id="btnTest" class="ghost">🎤 录制并匹配</button>
+          </div>
+          <div class="msg" aria-live="polite" id="recordMsg"></div>
+        </div>
+
+        <div class="card">
+          <h2><span class="num">2</span>演示与验证</h2>
+          <button type="button" id="noiseBtnDemo" class="ghost">生成当前类别演示样本</button>
+          <div class="msg" aria-live="polite" id="demoMsg"></div>
+          <div class="result" aria-live="polite" id="matchResult"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="summary" id="noiseSummary"></div>
+        <div class="card">
+          <h2><span class="num">3</span>噪音样本清单</h2>
+          <div class="toolbar">
+            <select id="filterLabel"><option value="">全部类别</option></select>
+            <button type="button" class="ghost sm" id="noiseBtnRefresh">↻ 刷新</button>
+            <span id="count" style="color:var(--muted);font-size:12px"></span>
+          </div>
+          <table>
+            <thead><tr><th>类别</th><th>名称 / 位置</th><th>时长</th><th>音量 RMS</th><th>回放</th><th>时间</th><th></th></tr></thead>
+            <tbody id="sampleBody"><tr><td colspan="7" class="empty">暂无样本，请先录入</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+// 标签切换
+(function(){
+  const tabs = document.querySelectorAll('.tabs [data-tab]');
+  function selectTab(btn){
+    tabs.forEach(t=>{
+      const on = t===btn;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on?'true':'false');
+      t.tabIndex = on?0:-1;
+    });
+    document.getElementById('pane-devices').hidden = btn.dataset.tab!=='devices';
+    document.getElementById('pane-noise').hidden = btn.dataset.tab!=='noise';
+  }
+  tabs[1].tabIndex = -1;
+  document.querySelector('.tabs').addEventListener('click', e=>{
+    const btn = e.target.closest('[data-tab]');
+    if(btn) selectTab(btn);
+  });
+  document.querySelector('.tabs').addEventListener('keydown', e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const i = Array.from(tabs).indexOf(document.activeElement);
+    let next = i;
+    if(e.key==='ArrowRight') next = (i+1)%tabs.length;
+    else if(e.key==='ArrowLeft') next = (i-1+tabs.length)%tabs.length;
+    else if(e.key==='Home') next = 0;
+    else next = tabs.length-1;
+    tabs[next].focus(); selectTab(tabs[next]);
+  });
+})();
+
+// 设备声纹
+(function(){
+  const $ = id => document.getElementById(id);
+  const API = '';
+  let recording = false, recorder = null, micStream = null, audioChunks = [], audioCtx = null;
+  let collectTimer = null, collecting = false, enrollToken = 0;
+
+  function esc(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function msg(id, text, ok){
+    const el = $(id); el.textContent = text; el.className = 'msg ' + (ok?'ok':'err');
+  }
+
+  async function api(path, options){
+    const r = await fetch(API + path, options);
+    if(!r.ok){ let d={}; try{d=await r.json()}catch(e){} throw new Error(d.detail || ('HTTP '+r.status)); }
+    return r.json();
+  }
+
+  $('btnAdd').addEventListener('click', async ()=>{
+    const id = $('fId').value.trim(), name = $('fName').value.trim();
+    if(!id){ msg('addMsg','请填写设备 ID',false); return; }
+    try{
+      await api('/api/devices', {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id, name:name||id, type:$('fType').value, location:$('fLocation').value.trim()})});
+      msg('addMsg','设备添加成功：'+name,true);
+      $('fId').value=''; $('fName').value=''; $('fLocation').value='';
+      await loadDevices(); await refreshStatus();
+    }catch(e){ msg('addMsg','添加失败：'+e.message,false); }
+  });
+
+  async function loadDevices(){
+    const list = await api('/api/devices');
+    const sel = $('enrollDevice');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">-- 选择设备 --</option>' +
+      list.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} (${esc(d.id)})</option>`).join('');
+    if(list.some(d=>d.id===cur)) sel.value = cur;
+  }
+
+  let pendingEnroll = null;
+  $('btnRecord').addEventListener('click', async ()=>{
+    if(recording){
+      // 仅在真正采集阶段允许停止；准备阶段忽略，避免空数据提交
+      if(collecting) stopRecording();
+      return;
+    }
+    const deviceId = $('enrollDevice').value;
+    if(!deviceId){ msg('enrollMsg','请先选择设备',false); return; }
+    $('enrollDevice').disabled = true; $('enrollState').disabled = true;
+    pendingEnroll = {device_id: deviceId, state: $('enrollState').value};
+    const token = ++enrollToken;
+    try{
+      micStream = await navigator.mediaDevices.getUserMedia({audio:true});
+      if(token !== enrollToken){ micStream.getTracks().forEach(t=>t.stop()); return; }
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(micStream);
+      const proc = audioCtx.createScriptProcessor(4096,1,1);
+      audioChunks = []; collecting = false;
+      proc.onaudioprocess = e=>{ if(collecting) audioChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      src.connect(proc); proc.connect(audioCtx.destination);
+      recorder = {src, proc};
+      recording = true;
+      $('btnRecord').classList.add('on'); $('btnRecord').innerHTML='<span class="rec-indicator"></span>准备中…';
+      msg('enrollMsg','',true);
+      collectTimer = setTimeout(()=>{
+        collectTimer = null;
+        if(token !== enrollToken || !recording) return;
+        collecting = true;
+        $('btnRecord').innerHTML='<span class="rec-indicator"></span>停止录音';
+        msg('enrollMsg','录音中',true);
+      }, 500);
+      setTimeout(()=>{ if(recording && collecting) stopRecording(); }, 10500);
+    }catch(e){
+      $('enrollDevice').disabled = false; $('enrollState').disabled = false;
+      pendingEnroll = null;
+      msg('enrollMsg','麦克风不可用：'+e.message+'（可用演示录入）',false);
+    }
+  });
+
+  async function stopRecording(){
+    recording=false; collecting=false; enrollToken++;
+    if(collectTimer){ clearTimeout(collectTimer); collectTimer=null; }
+    $('btnRecord').classList.remove('on'); $('btnRecord').textContent='🎤 录音录入';
+    $('enrollDevice').disabled = false; $('enrollState').disabled = false;
+    const target = pendingEnroll || {device_id:$('enrollDevice').value, state:$('enrollState').value};
+    pendingEnroll = null;
+    try{
+      recorder.proc.disconnect(); recorder.src.disconnect();
+      micStream.getTracks().forEach(t=>t.stop());
+      const total = audioChunks.reduce((s,c)=>s+c.length,0);
+      const merged = new Float32Array(total); let off=0;
+      audioChunks.forEach(c=>{ merged.set(c,off); off+=c.length; });
+      const ratio = (audioCtx.sampleRate||16000)/16000;
+      const n = Math.floor(merged.length/ratio), samples=new Array(n);
+      for(let i=0;i<n;i++) samples[i]=merged[Math.floor(i*ratio)];
+      msg('enrollMsg','录入完成，正在建立声纹基线…',true);
+      const r = await api('/api/devices/enroll',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({device_id:target.device_id, samples, sample_rate:16000, state:target.state})});
+      msg('enrollMsg',`声纹录入成功：${r.sample_count} 段样本，录音 ${r.duration_s}s`,true);
+      await refreshStatus();
+    }catch(e){ msg('enrollMsg','录入失败：'+e.message,false); }
+    finally{ audioCtx && audioCtx.close(); }
+  }
+
+  $('btnDemo').addEventListener('click', async ()=>{
+    const deviceId = $('enrollDevice').value;
+    if(!deviceId){ msg('enrollMsg','请先选择设备',false); return; }
+    try{
+      await api('/api/devices/enroll-demo?device_id='+encodeURIComponent(deviceId)+'&state='+$('enrollState').value,{method:'POST'});
+      msg('enrollMsg','演示声纹录入成功（合成信号，8 段样本）',true);
+      await refreshStatus();
+    }catch(e){ msg('enrollMsg','录入失败：'+e.message,false); }
+  });
+
+  function stateBadge(state, label){
+    const cls = state==='fault'?'err':state==='start_stop'?'warn':state==='loaded'||state==='idle'?'ok':'mute';
+    return `<span class="badge ${cls}"><span class="dot-s" style="background:#fff"></span>${label}</span>`;
+  }
+
+  async function refreshStatus(){
+    const list = await api('/api/devices/status');
+    const total=list.length, enrolled=list.filter(d=>d.has_baseline).length,
+          faults=list.filter(d=>d.state==='fault').length;
+    $('summary').innerHTML = `
+      <div class="box"><div class="n">${total}</div><div class="l">设备总数</div></div>
+      <div class="box"><div class="n" style="color:var(--green)">${enrolled}</div><div class="l">已录声纹</div></div>
+      <div class="box"><div class="n" style="color:var(--red)">${faults}</div><div class="l">故障设备</div></div>`;
+    const body = $('statusBody');
+    if(!list.length){ body.innerHTML='<tr><td colspan="8" class="empty">暂无设备，请先在左侧添加</td></tr>'; return; }
+    body.innerHTML = list.map((d,i)=>`
+      <tr data-device-row="${esc(d.id)}">
+        <td><strong>${esc(d.name)}</strong><br><span style="color:var(--muted);font-size:11px">${esc(d.id)} · ${esc(d.type)}</span></td>
+        <td>${esc(d.location||'—')}</td>
+        <td>${d.has_baseline?'<span class="badge ok">已录入</span>':'<span class="badge mute">未录入</span>'}</td>
+        <td>${stateBadge(d.state,d.state_label)}</td>
+        <td>${d.state?((d.confidence*100).toFixed(0)+'%'):'—'}</td>
+        <td>${d.event_count}</td>
+        <td style="font-size:11px;color:var(--muted)">${d.last_seen?esc(d.last_seen.replace('T',' ')):'—'}</td>
+        <td><div class="row" style="gap:4px;flex-wrap:nowrap">
+          <button type="button" class="ghost sm" title="上移" ${i===0?'disabled':''} data-dir="-1">↑</button>
+          <button type="button" class="ghost sm" title="下移" ${i===list.length-1?'disabled':''} data-dir="1">↓</button>
+          <button type="button" class="danger sm" data-device-del="${esc(d.id)}">删除</button>
+        </div></td>
+      </tr>`).join('');
+  }
+
+  $('statusBody').addEventListener('click', async e=>{
+    const moveBtn = e.target.closest('button[data-dir]');
+    if(moveBtn){
+      const row = moveBtn.closest('[data-device-row]');
+      if(!row) return;
+      const id = row.dataset.deviceRow;
+      const dir = Number(moveBtn.dataset.dir);
+      const ids = Array.from($('statusBody').querySelectorAll('[data-device-row]')).map(r=>r.dataset.deviceRow);
+      const i = ids.indexOf(id), j = i + dir;
+      if(i<0 || j<0 || j>=ids.length) return;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      moveBtn.disabled = true;
+      try{
+        await api('/api/devices/reorder',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ids})});
+        await refreshStatus();
+      }catch(err){ msg('addMsg','排序失败：'+err.message,false); moveBtn.disabled=false; }
+      return;
+    }
+    const btn = e.target.closest('[data-device-del]');
+    if(!btn) return;
+    const id = btn.dataset.deviceDel;
+    if(!confirm('确认删除设备 '+id+' 及其声纹、事件和识别指纹？')) return;
+    btn.disabled = true;
+    try{
+      await api('/api/devices/'+encodeURIComponent(id),{method:'DELETE'});
+      await loadDevices(); await refreshStatus();
+    }catch(err){ msg('addMsg','删除失败：'+err.message,false); btn.disabled=false; }
+  });
+
+  $('btnRefresh').addEventListener('click', refreshStatus);
+
+  loadDevices().then(refreshStatus).catch(e=>msg('addMsg','加载失败：'+e.message,false));
+})();
+
+// 环境噪音
+(function(){
+  const $ = id => document.getElementById(id);
+  let labels = [];
+  let recording = false, action = '', stream = null, audioCtx = null, proc = null, src = null;
+  let chunks = [], collecting = false, token = 0, collectTimer = null, autoTimer = null;
+
+  function esc(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function msg(id, text, ok){ const el=$(id); el.textContent=text; el.className='msg '+(ok?'ok':'err'); }
+  async function api(path, options){
+    const r = await fetch(path, options);
+    if(!r.ok){ let d={}; try{d=await r.json()}catch(e){} throw new Error(d.detail||('HTTP '+r.status)); }
+    return r.json();
+  }
+  function labelName(value){ const it=labels.find(x=>x.value===value); return it?it.label:value; }
+
+  async function loadLabels(){
+    labels = await api('/api/noise/labels');
+    const options = labels.map(l=>`<option value="${l.value}">${l.label}</option>`).join('');
+    $('noiseLabel').innerHTML = options;
+    $('filterLabel').innerHTML = '<option value="">全部类别</option>'+options;
+  }
+
+  async function loadStats(){
+    const s = await api('/api/noise/stats');
+    const boxes = [{label:'全部', n:s.total||0}, ...labels.map(l=>({label:l.label, n:s[l.value]||0}))];
+    $('noiseSummary').innerHTML = boxes.map(b=>`<div class="box"><div class="n">${b.n}</div><div class="l">${b.label}样本</div></div>`).join('');
+  }
+
+  async function loadSamples(){
+    const label = $('filterLabel').value;
+    const list = await api('/api/noise/samples?limit=200'+(label?'&label='+encodeURIComponent(label):''));
+    $('count').textContent = '共 '+list.length+' 条';
+    const body = $('sampleBody');
+    if(!list.length){ body.innerHTML='<tr><td colspan="7" class="empty">暂无样本，请先录入</td></tr>'; return; }
+    body.innerHTML = list.map(s=>`<tr>
+      <td><span class="badge ${s.label}">${esc(s.label_name)}</span></td>
+      <td><strong>${esc(s.name||'—')}</strong><br><span style="color:var(--muted);font-size:11px">${esc(s.location||'')}</span></td>
+      <td>${s.duration}s</td>
+      <td>${Number(s.rms||0).toFixed(4)}</td>
+      <td><audio controls preload="none" src="/api/noise/samples/${s.id}/audio"></audio></td>
+      <td style="font-size:11px;color:var(--muted)">${(s.created_at?new Date(s.created_at*1000).toLocaleString():'—')}</td>
+      <td><button type="button" class="danger sm" data-noise-del="${s.id}">删除</button></td>
+    </tr>`).join('');
+  }
+
+  async function delNoise(id){
+    if(!confirm('确认删除该环境噪音样本？')) return;
+    try{ await api('/api/noise/samples/'+id,{method:'DELETE'}); await loadStats(); await loadSamples(); }
+    catch(e){ alert('删除失败：'+e.message); }
+  }
+
+  function to16k(ch){
+    const ratio = (audioCtx.sampleRate||16000)/16000;
+    if(Math.abs(ratio-1)<0.01) return Array.from(ch);
+    const n=Math.floor(ch.length/ratio), out=new Array(n);
+    for(let i=0;i<n;i++) out[i]=ch[Math.floor(i*ratio)];
+    return out;
+  }
+
+  let pendingNoise = null;
+  async function startRecording(nextAction){
+    if(recording){ if(collecting) stopRecording(); return; }
+    action = nextAction;
+    // 采集前快照分类/名称/位置，录音期间锁定，避免归属错乱
+    pendingNoise = {label:$('noiseLabel').value, name:$('noiseName').value.trim(),
+                    location:$('noiseLocation').value.trim()};
+    $('noiseLabel').disabled = true; $('noiseName').disabled = true; $('noiseLocation').disabled = true;
+    const myToken = ++token;
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      if(myToken!==token){ stream.getTracks().forEach(t=>t.stop()); return; }
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      src = audioCtx.createMediaStreamSource(stream);
+      proc = audioCtx.createScriptProcessor(4096,1,1);
+      chunks=[]; collecting=false;
+      proc.onaudioprocess = e=>{ if(collecting) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      src.connect(proc); proc.connect(audioCtx.destination);
+      recording=true;
+      const btn = nextAction==='add'?$('noiseBtnRecord'):$('btnTest');
+      btn.classList.add('on');
+      btn.innerHTML='<span class="rec-indicator"></span>准备中…';
+      msg('recordMsg','',true);
+      collectTimer = setTimeout(()=>{
+        if(myToken!==token || !recording) return;
+        collecting=true;
+        btn.innerHTML='<span class="rec-indicator"></span>停止录音';
+        msg('recordMsg','正在录音…',true);
+        autoTimer = setTimeout(()=>stopRecording(), Number($('noiseDuration').value)*1000);
+      },500);
+    }catch(e){
+      $('noiseLabel').disabled = false; $('noiseName').disabled = false; $('noiseLocation').disabled = false;
+      pendingNoise = null;
+      msg('recordMsg','麦克风不可用：'+e.message,false);
+    }
+  }
+
+  async function stopRecording(){
+    if(!recording) return;
+    recording=false; collecting=false; token++;
+    [collectTimer,autoTimer].forEach(t=>{ if(t){clearTimeout(t);} });
+    collectTimer=autoTimer=null;
+    $('noiseBtnRecord').classList.remove('on'); $('noiseBtnRecord').textContent='🎤 录入噪音样本';
+    $('btnTest').classList.remove('on'); $('btnTest').textContent='🎤 录制并匹配';
+    $('noiseLabel').disabled = false; $('noiseName').disabled = false; $('noiseLocation').disabled = false;
+    const snap = pendingNoise || {label:$('noiseLabel').value, name:$('noiseName').value.trim(),
+                                  location:$('noiseLocation').value.trim()};
+    pendingNoise = null;
+    try{
+      if(proc) proc.disconnect(); if(src) src.disconnect();
+      if(stream) stream.getTracks().forEach(t=>t.stop());
+      const total = chunks.reduce((s,c)=>s+c.length,0);
+      const merged = new Float32Array(total); let off=0;
+      chunks.forEach(c=>{ merged.set(c,off); off+=c.length; });
+      const samples = to16k(merged);
+      if(samples.length < 16000) throw new Error('录音太短，至少 1 秒');
+      msg('recordMsg','采集完成，正在分析…',true);
+      if(action==='add'){
+        await api('/api/noise/samples',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({label:snap.label,name:snap.name,location:snap.location,samples,sample_rate:16000})});
+        msg('recordMsg','环境噪音样本录入成功',true);
+        $('noiseName').value='';
+        await loadStats(); await loadSamples();
+      }else{
+        const r = await api('/api/noise/match',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({samples,sample_rate:16000,threshold:0.72})});
+        const el=$('matchResult'); el.classList.add('show');
+        el.innerHTML = r.is_noise
+          ? `<span class="hit">✓ 命中环境噪声：${esc(r.label_name)}（置信度 ${r.confidence}）</span><br>该声音会在点检/监听中标记为“环境噪声”，不再直接报设备故障。`
+          : `<span class="miss">未命中环境噪声库（最高相似度 ${r.confidence}）</span><br>可先录入该声音作为样本，或降低匹配阈值。`;
+        msg('recordMsg','匹配完成',true);
+      }
+    }catch(e){ msg('recordMsg','处理失败：'+e.message,false); }
+    finally{ if(audioCtx) audioCtx.close(); audioCtx=null; }
+  }
+
+  $('noiseBtnRecord').addEventListener('click',()=>startRecording('add'));
+  $('btnTest').addEventListener('click',()=>startRecording('match'));
+  $('noiseBtnDemo').addEventListener('click',async()=>{
+    const label=$('noiseLabel').value;
+    try{
+      const r=await api('/api/noise/demo?label='+encodeURIComponent(label),{method:'POST'});
+      msg('demoMsg','已生成演示样本：'+esc(r.label_name),true);
+      await loadStats(); await loadSamples();
+    }catch(e){ msg('demoMsg','生成失败：'+e.message,false); }
+  });
+  $('filterLabel').addEventListener('change',loadSamples);
+  $('sampleBody').addEventListener('click', e=>{
+    const btn=e.target.closest('[data-noise-del]');
+    if(btn) delNoise(btn.dataset.noiseDel);
+  });
+  $('noiseBtnRefresh').addEventListener('click',()=>{ loadStats(); loadSamples(); });
+
+  loadLabels().then(()=>Promise.all([loadStats(),loadSamples()])).catch(e=>msg('recordMsg','加载失败：'+e.message,false));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+name: acoustic_guard
+description: 工厂设备声纹检测 App - 点检 / 统一监听判断 / 特征库迁移（离线可用）
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  permission_handler: ^11.3.0
+  record: ^6.0.0
+  path_provider: ^2.1.2
+  intl: ^0.19.0
+  sqflite: ^2.3.3
+  path: ^1.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/classifier.json

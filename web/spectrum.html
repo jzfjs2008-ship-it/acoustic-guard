@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>声纹巡检 · 实时识别可视化</title>
+<meta name="theme-color" content="#080c16">
+<style>
+  :root {
+    --bg: #0a0e1a; --panel: #121a2e; --line: #1f2b45;
+    --accent: #4f8cff; --green: #22c55e; --red: #ef4444;
+    --amber: #f59e0b; --pink: #ff5c8a; --text: #e6edf7; --muted: #8b9bb4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    min-height: 100vh; padding: 20px;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+  h1 { font-size: 22px; font-weight: 650; }
+  h1 .dot { color: var(--accent); }
+  .badge { font-size: 12px; color: var(--green); background: #14301f; padding: 6px 12px; border-radius: 20px; border: 1px solid #1d4a2e; }
+
+  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h2 { font-size: 14px; color: var(--muted); font-weight: 500; margin-bottom: 12px; letter-spacing: .5px; }
+
+  .canvas-box { position: relative; background: #070b14; border-radius: 10px; overflow: hidden; }
+  canvas { display: block; width: 100%; }
+  #spectrum { height: 360px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: 3px; }
+  .tip { font-size: 12px; color: var(--muted); line-height: 1.7; margin-top: 12px; }
+  .status-line { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .peak-caption { font-size: 11px; color: var(--pink); margin-left: auto; }
+  .device-list { margin-top: 16px; }
+  .device-list-head { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px; }
+  .device-list-head h2 { margin-bottom:0; }
+  .device-list table { width:100%;border-collapse:collapse;font-size:12px; }
+  .device-list th, .device-list td { text-align:left;padding:9px 8px;border-bottom:1px solid var(--line); }
+  .device-list th { color:var(--muted);font-weight:500; }
+  .dot-run { display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px; }
+  .dot-stop { display:inline-block;width:8px;height:8px;border-radius:50%;background:#64748b;margin-right:6px; }
+  .run-badge { padding:3px 9px;border-radius:12px;font-size:11px;color:#fff;background:var(--green); }
+  .stop-badge { padding:3px 9px;border-radius:12px;font-size:11px;color:#fff;background:#4a5a75; }
+</style>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="wrap" id="main">
+  <header>
+    <h1><span class="dot">◉</span> 声纹巡检 · 实时识别</h1>
+    <nav>
+      <a href="/enroll">声纹录入</a>
+      <a href="/spectrum" class="active">实时识别</a>
+      <a href="/migration">数据迁移</a>
+    </nav>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="controls">
+        <button id="btnMic" class="rec">开始</button>
+        <button id="btnReset" class="reset">↻ 重新开始</button>
+        <button id="btnStop">■ 停止</button>
+      </div>
+
+      <h2>频率—分贝谱（X: 频率 Hz / Y: 声压级 dB）</h2>
+      <div class="canvas-box">
+        <canvas id="spectrum"></canvas>
+      </div>
+      <div class="legend">
+        <span><i style="background:#4f8cff"></i>实时识别</span>
+        <span><i style="background:#ff5c8a"></i>历史最高 dB 线</span>
+        <span><i style="background:#f59e0b"></i>异常高频带</span>
+        <span class="peak-caption" id="peakCaption">峰值 — dB @ — Hz</span>
+      </div>
+
+      <div class="status-line" id="statusLine" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="card device-list">
+    <div class="device-list-head">
+      <h2>实时设备清单</h2>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="status-line" id="deviceListCount" style="margin-top:0">设备: 0 台</span>
+        <button id="btnRefreshDeviceList">↻ 刷新</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>设备</th><th>运行情况</th><th>当前状态</th><th>置信度</th><th>最近更新</th></tr></thead>
+      <tbody id="deviceListBody"><tr><td colspan="5" class="status-line">暂无设备</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(function(){
+  const SPEC = document.getElementById('spectrum');
+  const sctx = SPEC.getContext('2d');
+  const statusLine = document.getElementById('statusLine');
+  const peakCaption = document.getElementById('peakCaption');
+  const resetBtn = document.getElementById('btnReset');
+
+  let audioCtx = null, analyser = null, source = null, micStream = null;
+  let raf = null;
+  let micStartTimer = null;     // 麦克风延迟启动定时器
+  let resetTimer = null;        // 重新开始延迟定时器
+  let ignoreAudioUntil = 0;     // 重新开始后暂停采样的截止时间
+  let startToken = 0;           // 启动代次，用于取消过期的异步启动
+  let freqData = null;
+  let smoothed = null;
+  let peakHold = null;      // 每个频率 bin 的历史最高 dB
+
+  const FFT_SIZE = 2048;
+  const DB_MIN = -100, DB_MAX = 0;   // y 轴 dB 显示范围
+  const PLOT_L = 46, PLOT_B = 24, PLOT_T = 10, PLOT_R = 10;  // 画布内边距(逻辑像素)
+
+  function fitCanvas(canvas){
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    return dpr;
+  }
+  let sDpr = fitCanvas(SPEC);
+  window.addEventListener('resize', ()=>{ sDpr=fitCanvas(SPEC); });
+
+  function ensureAudio(){
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = FFT_SIZE;
+    analyser.smoothingTimeConstant = 0.75;
+    analyser.minDecibels = DB_MIN;
+    analyser.maxDecibels = DB_MAX;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    // 关键：用 DB_MIN 初始化，不能用默认的 0（0 即 0dB 会被误当成峰值）
+    smoothed = new Float32Array(analyser.frequencyBinCount).fill(DB_MIN);
+    resetPeaks();
+  }
+
+  function resetPeaks(){
+    if (freqData){
+      peakHold = new Float32Array(freqData.length).fill(DB_MIN);
+      smoothed.fill(DB_MIN);        // 同步清零平滑值，避免旧值把峰值线抬高
+    } else peakHold = null;
+    if(peakCaption) peakCaption.textContent = '峰值 — dB @ — Hz';
+  }
+
+  function esc(s){
+    return String(s||'').replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+
+  async function loadSpectrumDeviceList(){
+    const list = await fetch('/api/devices/status').then(r=>r.json());
+    const running = list.filter(d=>d.running).length;
+    document.getElementById('deviceListCount').textContent =
+      `设备: ${list.length} 台 · 运行 ${running} · 停止 ${list.length-running}`;
+    const labels = {idle:'空载',loaded:'负载',start_stop:'启停',fault:'故障'};
+    const body = document.getElementById('deviceListBody');
+    if(!list.length){
+      body.innerHTML = '<tr><td colspan="5" class="status-line">暂无设备，请先在设备管理页添加</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(d=>{
+      return `<tr>
+        <td><strong>${esc(d.name||d.id)}</strong><br><span style="color:var(--muted)">${esc(d.id)}</span></td>
+        <td>${d.running?'<span class="run-badge"><span class="dot-run"></span>运行中</span>':'<span class="stop-badge"><span class="dot-stop"></span>已停止</span>'}</td>
+        <td>${d.running?esc(labels[d.state]||d.state||'—'):'—'}</td>
+        <td>${d.running?(d.confidence||0):'—'}</td>
+        <td style="color:var(--muted)">${d.running?esc((d.last_seen||'').replace('T',' ')):'—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function stopAll(){
+    startToken++;                       // 使进行中的延迟启动/延迟重置失效
+    if (micStartTimer){ clearTimeout(micStartTimer); micStartTimer=null; }
+    if (resetTimer){ clearTimeout(resetTimer); resetTimer=null; }
+    ignoreAudioUntil = 0;
+    if (resetBtn) resetBtn.textContent = '↻ 重新开始';
+    const micBtn = document.getElementById('btnMic');
+    if (micBtn) micBtn.textContent = '开始';
+    if (raf) cancelAnimationFrame(raf), raf=null;
+    if (micStream){ micStream.getTracks().forEach(t=>t.stop()); micStream=null; }
+    if (source){ try{source.disconnect();}catch(e){} source=null; }
+    document.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+  }
+
+  async function startMic(){
+    stopAll(); ensureAudio(); resetPeaks();
+    const token = startToken;           // 记录本次启动代次
+    const btn = document.getElementById('btnMic');
+    btn.textContent = '⏳ 准备中…';
+    statusLine.textContent = '';
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      if (token !== startToken){        // 期间被停止/切换，丢弃该流
+        stream.getTracks().forEach(t=>t.stop());
+        return;
+      }
+      micStream = stream;
+      // 延迟 500ms 再接入分析器：点击时的系统提示音/开启声不会进入频谱
+      micStartTimer = setTimeout(()=>{
+        micStartTimer = null;
+        if (token !== startToken || !micStream) return;
+        source = audioCtx.createMediaStreamSource(micStream);
+        source.connect(analyser);
+        btn.classList.add('active');
+        btn.textContent = '开始';
+        statusLine.textContent = '采集中';
+        loop();
+      }, 500);
+    }catch(e){
+      btn.textContent = '开始';
+      statusLine.textContent = '麦克风不可用：'+e.message;
+    }
+  }
+
+  // byte(0-255) -> dB（依据 analyser 的 min/maxDecibels 线性映射）
+  function byteToDb(v){ return DB_MIN + (v/255)*(DB_MAX-DB_MIN); }
+  // dB -> y 坐标
+  function dbToY(db, top, plotH){
+    const v = (db-DB_MIN)/(DB_MAX-DB_MIN);
+    return top + (1-Math.max(0,Math.min(1,v)))*plotH;
+  }
+
+  function drawSpectrum(){
+    const W=SPEC.width, H=SPEC.height;
+    const L=PLOT_L*sDpr, B=PLOT_B*sDpr, T=PLOT_T*sDpr, R=PLOT_R*sDpr;
+    const PW=W-L-R, PH=H-T-B;
+    sctx.fillStyle='#070b14'; sctx.fillRect(0,0,W,H);
+    if(!freqData||!analyser) return null;
+    analyser.getByteFrequencyData(freqData);
+    if (performance.now() < ignoreAudioUntil) freqData.fill(0);  // 跳过重新开始时的鼠标点击声
+    const n = freqData.length;
+    const nyq = audioCtx.sampleRate/2;
+
+    // 平滑（在 dB 域），同时记录实时曲线最高点
+    let livePeakDb = DB_MIN, livePeakIdx = -1;
+    for(let i=0;i<n;i++){
+      const db = byteToDb(freqData[i]);
+      smoothed[i] = smoothed[i]*0.35 + db*0.65;
+      if(smoothed[i] > livePeakDb){ livePeakDb = smoothed[i]; livePeakIdx = i; }
+    }
+
+    // 更新历史最高 dB 线 + 全局峰值
+    if(!peakHold) peakHold = new Float32Array(n).fill(DB_MIN);
+    for(let i=0;i<n;i++){
+      if(smoothed[i] > peakHold[i]) peakHold[i] = smoothed[i];
+    }
+    peakCaption.textContent = '实时峰值 '+livePeakDb.toFixed(1)+' dB @ '+
+      (livePeakIdx>=0 ? (livePeakIdx*nyq/n/1000).toFixed(2)+' kHz' : '—');
+
+    // 网格 + Y 轴 dB 刻度 + X 轴频率刻度
+    sctx.lineWidth=1; sctx.font=(10*sDpr)+'px sans-serif';
+    sctx.textBaseline='middle'; sctx.textAlign='right';
+    for(let db=DB_MAX; db>=DB_MIN; db-=20){
+      const y = dbToY(db, T, PH);
+      sctx.strokeStyle='#141d33';
+      sctx.beginPath(); sctx.moveTo(L,y); sctx.lineTo(W-R,y); sctx.stroke();
+      sctx.fillStyle='#5a6a86'; sctx.fillText(db+' dB', L-4*sDpr, y);
+    }
+    sctx.textAlign='center'; sctx.textBaseline='top';
+    const stepHz = nyq<=8000?1000:2000;
+    for(let f=0; f<=nyq; f+=stepHz){
+      const x = L + (f/nyq)*PW;
+      sctx.strokeStyle='#141d33';
+      sctx.beginPath(); sctx.moveTo(x,T); sctx.lineTo(x,T+PH); sctx.stroke();
+      sctx.fillStyle='#5a6a86'; sctx.fillText((f>=1000?(f/1000)+'k':f), x, T+PH+4*sDpr);
+    }
+
+    // 实时识别曲线（线性频率轴，逐帧跳动）
+    const pts = [];
+    for(let i=0;i<n;i++){
+      pts.push({
+        x: L + (i/(n-1))*PW,
+        y: dbToY(smoothed[i], T, PH),
+        f: i*nyq/n,
+        db: smoothed[i],
+      });
+    }
+    sctx.lineJoin='round'; sctx.lineCap='round';
+
+    // 蓝色主曲线
+    sctx.strokeStyle='#4f8cff'; sctx.lineWidth=1*sDpr;
+    sctx.shadowColor='rgba(79,140,255,0.35)'; sctx.shadowBlur=2.5*sDpr;
+    sctx.beginPath();
+    pts.forEach((p,i)=> i? sctx.lineTo(p.x,p.y) : sctx.moveTo(p.x,p.y));
+    sctx.stroke();
+    sctx.shadowBlur=0;
+
+    // 异常高频带：曲线上高亮
+    sctx.strokeStyle='#f59e0b'; sctx.lineWidth=1.2*sDpr;
+    sctx.shadowColor='rgba(245,158,11,0.4)'; sctx.shadowBlur=3*sDpr;
+    let drawing=false;
+    for(let i=0;i<n;i++){
+      const hot = pts[i].f>2000 && pts[i].db>-35;
+      if(hot){
+        if(!drawing){
+          sctx.beginPath();
+          sctx.moveTo(pts[Math.max(0,i-1)].x, pts[Math.max(0,i-1)].y);
+          drawing=true;
+        }
+        sctx.lineTo(pts[i].x, pts[i].y);
+      }else if(drawing){
+        sctx.stroke(); drawing=false;
+      }
+    }
+    if(drawing) sctx.stroke();
+    sctx.shadowBlur=0;
+
+    // 历史最高 dB 线（粉色曲线）
+    sctx.strokeStyle='#ff5c8a'; sctx.lineWidth=0.9*sDpr;
+    sctx.shadowColor='rgba(255,92,138,0.4)'; sctx.shadowBlur=3*sDpr;
+    sctx.beginPath();
+    pts.forEach((p,i)=>{
+      const y=dbToY(peakHold[i],T,PH);
+      i? sctx.lineTo(p.x,y) : sctx.moveTo(p.x,y);
+    });
+    sctx.stroke();
+    sctx.shadowBlur=0;
+
+    // 在实时曲线最高点标注频率
+    if(livePeakIdx>=0 && livePeakDb>DB_MIN+1){
+      const px=pts[livePeakIdx].x, py=pts[livePeakIdx].y;
+      const liveFreqKHz=livePeakIdx*nyq/n/1000;
+      sctx.beginPath(); sctx.arc(px,py,3*sDpr,0,Math.PI*2);
+      sctx.fillStyle='#fff'; sctx.fill();
+      sctx.strokeStyle='#4f8cff'; sctx.lineWidth=1*sDpr; sctx.stroke();
+
+      const label='最高点 '+liveFreqKHz.toFixed(2)+' kHz';
+      sctx.font='bold '+(12*sDpr)+'px sans-serif';
+      sctx.textAlign='left'; sctx.textBaseline='top';
+      const tw=sctx.measureText(label).width;
+      const tx=Math.min(W-R-tw-8*sDpr, Math.max(L+4*sDpr, px-tw/2));
+      const ty=Math.max(T+4*sDpr, py-24*sDpr);
+      sctx.fillStyle='rgba(79,140,255,0.22)';
+      sctx.fillRect(tx-6*sDpr, ty-3*sDpr, tw+12*sDpr, 19*sDpr);
+      sctx.fillStyle='#9dc0ff';
+      sctx.fillText(label, tx, ty);
+    }
+  }
+
+  function loop(){
+    drawSpectrum();
+    raf = requestAnimationFrame(loop);
+  }
+
+  document.getElementById('btnMic').addEventListener('click', startMic);
+  resetBtn.addEventListener('click', ()=>{
+    if (resetTimer){ clearTimeout(resetTimer); resetTimer=null; }
+    resetPeaks();
+    ignoreAudioUntil = performance.now() + 500;   // 500ms 内丢弃采样，避开鼠标点击声
+    const token = startToken;
+    resetBtn.textContent = '⏳ 准备重置…';
+    statusLine.textContent = '';
+    resetTimer = setTimeout(()=>{
+      resetTimer = null;
+      if (token !== startToken) return;
+      resetPeaks();
+      resetBtn.textContent = '↻ 重新开始';
+      statusLine.textContent='';
+    }, 500);
+  });
+  document.getElementById('btnStop').addEventListener('click', ()=>{
+    stopAll(); statusLine.textContent='已停止';
+    if(sctx){sctx.fillStyle='#070b14';sctx.fillRect(0,0,SPEC.width,SPEC.height);}
+  });
+  document.getElementById('btnRefreshDeviceList').addEventListener('click', loadSpectrumDeviceList);
+  window.addEventListener('beforeunload', stopAll);
+  loadSpectrumDeviceList();
+  setInterval(loadSpectrumDeviceList, 2000);
+})();
+</script>
+</body>
+</html>
